@@ -1,0 +1,51 @@
+name: Compilar Colmex macOS
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Rama del código
+        default: release/0.40.0
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    env:
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '8'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: sanjti9123981/colmex-build-ci
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.BUILD_SRC_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci --no-audit --no-fund
+      - name: Compilar DMG
+        run: |
+          printf '%s' '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"-"}}}' > "$RUNNER_TEMP/cfg.json"
+          npm run tauri -- build --bundles app,dmg --config "$RUNNER_TEMP/cfg.json"
+      - name: Verificar
+        run: |
+          hdiutil verify src-tauri/target/release/bundle/dmg/*.dmg
+          codesign --verify --deep --strict src-tauri/target/release/bundle/macos/Colmex.app
+          arch=$(uname -m); [ "$arch" = arm64 ] && arch=aarch64
+          tar -czf "src-tauri/target/release/bundle/dmg/Colmex_${arch}.app.tar.gz" -C src-tauri/target/release/bundle/macos Colmex.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: colmex-${{ matrix.runner }}
+          path: |
+            src-tauri/target/release/bundle/dmg/*.dmg
+            src-tauri/target/release/bundle/dmg/*.app.tar.gz
+          if-no-files-found: error
+          retention-days: 2
