@@ -1,0 +1,66 @@
+{
+  "name": "Colmex para iPhone",
+  "on": {
+    "workflow_dispatch": {
+      "inputs": {
+        "ref": {
+          "description": "Rama, etiqueta o SHA del repositorio privado",
+          "required": true,
+          "type": "string",
+          "default": "main"
+        }
+      }
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "iphone": {
+      "runs-on": "macos-15",
+      "timeout-minutes": 40,
+      "steps": [
+        {
+          "name": "Descargar el repositorio privado",
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "sanjti9123981/colmex-build-ci",
+            "ref": "${{ inputs.ref }}",
+            "ssh-key": "${{ secrets.BUILD_SRC_KEY }}",
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/setup-node@v4",
+          "with": {
+            "node-version": "22",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Preparar la web y XcodeGen",
+          "run": "brew install xcodegen\nnpm ci --ignore-scripts\nbash movil/ios/prepara.sh"
+        },
+        {
+          "name": "Construir sin firma y generar la fuente",
+          "run": "bash movil/ios/ci.sh paquete"
+        },
+        {
+          "name": "Comprobar el arranque en el simulador",
+          "run": "bash movil/ios/ci.sh simulador"
+        },
+        {
+          "name": "Guardar IPA, fuente, sumas y capturas",
+          "if": "${{ !cancelled() }}",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "Colmex-iPhone",
+            "path": "entrega/",
+            "if-no-files-found": "error",
+            "retention-days": 2
+          }
+        }
+      ]
+    }
+  }
+}
