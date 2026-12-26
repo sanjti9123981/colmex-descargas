@@ -1,0 +1,65 @@
+{
+  "name": "Probar el ratón propio en Windows",
+  "on": {
+    "workflow_dispatch": {
+      "inputs": {
+        "ref": {
+          "type": "string",
+          "required": true
+        }
+      }
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "raton": {
+      "runs-on": "windows-latest",
+      "timeout-minutes": 50,
+      "env": {
+        "CARGO_PROFILE_DEV_DEBUG": "0"
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "sanjti9123981/colmex-build-ci",
+            "ref": "${{ inputs.ref }}",
+            "ssh-key": "${{ secrets.BUILD_SRC_KEY }}",
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/setup-node@v4",
+          "with": {
+            "node-version": "22",
+            "cache": "npm"
+          }
+        },
+        {
+          "uses": "dtolnay/rust-toolchain@stable"
+        },
+        {
+          "run": "npm ci --no-audit --no-fund\nnpm run build"
+        },
+        {
+          "run": "cargo test --lib --no-run --manifest-path src-tauri/Cargo.toml"
+        },
+        {
+          "shell": "powershell",
+          "run": "./tools/raton_propio/prueba.ps1"
+        },
+        {
+          "if": "${{ !cancelled() }}",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "raton",
+            "path": "entrega/",
+            "retention-days": 2
+          }
+        }
+      ]
+    }
+  }
+}
