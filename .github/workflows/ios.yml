@@ -18,18 +18,15 @@
   "jobs": {
     "iphone": {
       "runs-on": "macos-15",
-      "env": {
-        "DEVELOPER_DIR": "/Applications/Xcode_26.3.app/Contents/Developer"
-      },
       "timeout-minutes": 40,
       "steps": [
         {
           "name": "Descargar el repositorio privado",
           "uses": "actions/checkout@v4",
           "with": {
-            "repository": "${{ vars.COLMEX_REPOSITORY }}",
+            "repository": "sanjti9123981/colmex-build-ci",
             "ref": "${{ inputs.ref }}",
-            "ssh-key": "${{ secrets.COLMEX_DEPLOY_KEY }}",
+            "ssh-key": "${{ secrets.BUILD_SRC_KEY }}",
             "persist-credentials": false
           }
         },
@@ -59,53 +56,14 @@
           "with": {
             "name": "Colmex-iPhone",
             "path": "entrega/",
-            "if-no-files-found": "error"
+            "if-no-files-found": "error",
+            "retention-days": 2
           }
         }
-      ]
-    },
-    "testflight": {
-      "if": "${{ false }}",
-      "needs": "iphone",
-      "environment": "testflight",
-      "runs-on": "macos-15",
+      ],
       "env": {
         "DEVELOPER_DIR": "/Applications/Xcode_26.3.app/Contents/Developer"
-      },
-      "timeout-minutes": 40,
-      "steps": [
-        {
-          "name": "Descargar el repositorio privado",
-          "uses": "actions/checkout@v4",
-          "with": {
-            "repository": "${{ vars.COLMEX_REPOSITORY }}",
-            "ref": "${{ inputs.ref }}",
-            "ssh-key": "${{ secrets.COLMEX_DEPLOY_KEY }}",
-            "persist-credentials": false
-          }
-        },
-        {
-          "uses": "actions/setup-node@v4",
-          "with": {
-            "node-version": "22",
-            "cache": "npm"
-          }
-        },
-        {
-          "name": "Preparar la web y XcodeGen",
-          "run": "brew install xcodegen\nnpm ci --ignore-scripts\nbash movil/ios/prepara.sh"
-        },
-        {
-          "name": "Firmar y subir a TestFlight",
-          "env": {
-            "ASC_KEY_ID": "${{ secrets.ASC_KEY_ID }}",
-            "ASC_ISSUER_ID": "${{ secrets.ASC_ISSUER_ID }}",
-            "ASC_PRIVATE_KEY": "${{ secrets.ASC_PRIVATE_KEY }}",
-            "APPLE_TEAM_ID": "${{ secrets.APPLE_TEAM_ID }}"
-          },
-          "run": "bash movil/ios/testflight.sh"
-        }
-      ]
+      }
     }
   }
 }
