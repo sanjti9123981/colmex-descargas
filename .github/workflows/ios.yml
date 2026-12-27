@@ -8,6 +8,12 @@
           "required": true,
           "type": "string",
           "default": "main"
+        },
+        "maquina": {
+          "description": "macos-15 o macos-15-intel si no hay ARM libres",
+          "required": true,
+          "type": "string",
+          "default": "macos-15-intel"
         }
       }
     }
@@ -17,8 +23,8 @@
   },
   "jobs": {
     "iphone": {
-      "runs-on": "macos-15",
-      "timeout-minutes": 40,
+      "runs-on": "${{ inputs.maquina }}",
+      "timeout-minutes": 60,
       "steps": [
         {
           "name": "Descargar el repositorio privado",
