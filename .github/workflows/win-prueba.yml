@@ -1,0 +1,54 @@
+{
+  "name": "Probar instalador de Windows",
+  "on": {
+    "workflow_dispatch": {
+      "inputs": {
+        "anterior": {
+          "required": true,
+          "type": "string"
+        },
+        "nueva": {
+          "required": true,
+          "type": "string"
+        }
+      }
+    }
+  },
+  "permissions": {
+    "contents": "write"
+  },
+  "jobs": {
+    "instala": {
+      "runs-on": "windows-latest",
+      "timeout-minutes": 20,
+      "env": {
+        "GH_TOKEN": "${{ github.token }}",
+        "GH_REPO": "${{ github.repository }}",
+        "ANT": "${{ inputs.anterior }}",
+        "NUE": "${{ inputs.nueva }}"
+      },
+      "steps": [
+        {
+          "name": "Descargar los instaladores",
+          "shell": "pwsh",
+          "run": "$q=\"$env:RUNNER_TEMP\\q\"; New-Item -ItemType Directory $q | Out-Null; \"Q=$q\" >> $env:GITHUB_ENV; foreach($v in $env:ANT,$env:NUE){ gh release download \"v$v\" -p \"Colmex_${v}_x64-setup.exe\" -D $q; if($LASTEXITCODE){ exit 1 } }; Get-ChildItem $q | Get-FileHash | Format-List"
+        },
+        {
+          "name": "Instalar, actualizar, abrir y desinstalar",
+          "shell": "powershell",
+          "run": "$o=\"$env:Q\\sal.txt\"; function D($t){ \"$(Get-Date -f HH:mm:ss) $t\" | Out-File $o -Append -Encoding utf8 }\nRemove-Item $o -EA 0\nfunction Donde { Get-ChildItem 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall' -EA 0 | Get-ItemProperty | ? DisplayName -like '*Colmex*' }\nD \"usuario $(whoami)\"\nD (\"WebView2 antes: \" + ((Get-ChildItem 'C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application' -EA 0).Name -join ','))\nforeach($v in $env:ANT,$env:NUE){\n  $p=Start-Process \"$env:Q\\Colmex_${v}_x64-setup.exe\" '/S' -PassThru; if(-not $p.WaitForExit(240000)){ D \"$v NO TERMINA\"; $p.Kill() } else { D \"$v instalador rc=$($p.ExitCode)\" }\n  $u=Donde; D \"$v registro: $($u.DisplayVersion) en $($u.InstallLocation)\"\n  $dir=($u.InstallLocation|select -f 1) -replace '\"',''; $exe=Join-Path $dir 'colmex.exe'\n  D \"$v exe: $((Get-Item $exe).VersionInfo.ProductVersion) $((Get-FileHash $exe).Hash)\"\n  $a=Start-Process $exe -PassThru; Start-Sleep 25; $a.Refresh()\n  D \"$v viva a los 25 s: $(-not $a.HasExited) rc=$($a.ExitCode) webviews=$(@(Get-Process msedgewebview2 -EA 0).Count) memoria=$([int]($a.WorkingSet64/1MB))MB\"\n  Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $m=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen(0,0,0,0,$m.Size); $m.Save(\"$env:Q\\v$v.png\")\n  Get-Process colmex,msedgewebview2 -EA 0 | Stop-Process -Force; Start-Sleep 2\n}\nD (\"ayuda: \" + ((& cmd /c \"`\"$exe`\" --headless --help 2>&1\") | select -f 2) )\nD (\"archivos: \" + ((Get-ChildItem $dir -Recurse -File).Name -join ','))\nD (\"fallos: \" + ((Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000,1001} -EA 0 | ? Message -match colmex).Count))\n$p=Start-Process (Join-Path $dir 'uninstall.exe') '/S' -PassThru; $p.WaitForExit(60000)|Out-Null; Start-Sleep 8\nD \"tras desinstalar: exe=$(Test-Path $exe) registro=$(@(Donde).Count)\"; D 'FIN'\n\nGet-Content $o; if(-not (Select-String -Quiet \"$env:NUE viva a los 25 s: True\" $o)){ exit 1 }\n"
+        },
+        {
+          "name": "Guardar capturas",
+          "if": "${{ !cancelled() }}",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "windows-prueba",
+            "path": "${{ runner.temp }}/q/*.png\n${{ runner.temp }}/q/sal.txt",
+            "retention-days": 2
+          }
+        }
+      ]
+    }
+  }
+}
